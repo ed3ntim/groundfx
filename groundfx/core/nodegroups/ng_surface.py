@@ -31,7 +31,7 @@ import math
 from ..ng_builder import new_geometry_group
 from ..ng_expr import make
 from ..constants import (
-    NG_SURFACE, ATTR_COMP, ATTR_DIST, ATTR_DAMP, ATTR_GEO, ATTR_PEBBLE,
+    NG_SURFACE, ATTR_FLOW, ATTR_COMP, ATTR_DIST, ATTR_DAMP, ATTR_GEO, ATTR_PEBBLE,
     ATTR_OCC,
     ATTR_SHORE, ELEM_SAND, ELEM_MUD, ELEM_SNOW,
     DEFAULT_MATERIAL_HEIGHT,
@@ -447,6 +447,11 @@ def build(name: str = NG_SURFACE, element: str = ELEM_SAND):
     geo_w = g.attr(ATTR_GEO)
 
     w_clod = sfn.smoothstep(dist) * (1.0 - comp * 0.85)
+    # A ploughed bed has two zones: a dragged floor and loose banks.
+    # Preserve the last direction after the collider has left the cell.
+    flow = g.attr(ATTR_FLOW, "FLOAT_VECTOR")
+    track = sfn.smoothstep(flow.length()) * sfn.smoothstep(comp * 4.0) * dist
+    w_clod = w_clod * (1.0 - track * 0.85)
     geo = g.store(geo, _ATTR_LOOSE, w_clod)
 
     # Each relief term is applied by its own Set Position whose selection is
@@ -466,6 +471,12 @@ def build(name: str = NG_SURFACE, element: str = ELEM_SAND):
     geo = lift(geo, sfn.dune_height(g, p2) * far_w * _DUNE_HEIGHT[element],
                far_w.gt(0.0))
     churned = w_clod.gt(0.0)
+    # Furrows run with the tool, independently of wind and world axes.
+    direction = flow.normalize()
+    along = p2 - direction * (direction.dot(p2) * 0.93)
+    grooves = sfn.drag_marks(g, along, 56.0 if mud else 95.0)
+    weight = 0.48 if mud else (0.18 if snow else 0.32)
+    geo = lift(geo, grooves * track * (I(IN_CLOD_HEIGHT) * weight), track.gt(0.0))
     if mud:
         # A mud flat is never level: hollows hold water. Where an object
         # went through, the squeezed mud bulges into rounded lobes; packed
@@ -479,7 +490,10 @@ def build(name: str = NG_SURFACE, element: str = ELEM_SAND):
         geo = lift(geo, und + pock + clod)
         lobe = (sfn.mud_lobes(g, p2) - 0.35) * w_clod * (I(IN_CLOD_HEIGHT) * 3.0)
         wrinkle = sfn.mud_wrinkles(g, p2) * w_clod * (I(IN_CLOD_HEIGHT) * 0.5)
-        geo = lift(geo, lobe + wrinkle, churned)
+        # Fine folds slump before broad lobes as the slurry is worked.
+        shear = g.attr("gfx_motion").clamp(0.0, 1.0)
+        geo = lift(geo, lobe * (1.0 - shear * 0.35)
+                   + wrinkle * (1.0 - shear * 0.8), churned)
     elif snow:
         # Wind-packed snow lies in broad, soft drifts with only a faint,
         # long ripple on top. Where an object went through, the slab breaks
@@ -488,13 +502,13 @@ def build(name: str = NG_SURFACE, element: str = ELEM_SAND):
         rip = sfn.ripple_height(g, p2, I(IN_RIPPLE_LENGTH) * 2.5, I(IN_WIND))
         w_rip = sfn.smoothstep(1.0 - dist * 1.6) * (1.0 - comp) * geo_w
         geo = lift(geo, rip * w_rip * (I(IN_RIPPLE_HEIGHT) * 0.2), w_rip.gt(0.0))
-        lump = sfn.mud_clods(g, p2 * 0.6) * w_clod * (I(IN_CLOD_HEIGHT) * 2.2)
+        lump = sfn.snow_crust(g, p2) * w_clod * (I(IN_CLOD_HEIGHT) * 2.2)
         geo = lift(geo, lump, churned)
     else:
         rip = sfn.ripple_height(g, p2, I(IN_RIPPLE_LENGTH), I(IN_WIND))
         w_rip = sfn.smoothstep(1.0 - dist * 1.6) * (1.0 - comp) * geo_w
         geo = lift(geo, rip * w_rip * (I(IN_RIPPLE_HEIGHT) * 0.5), w_rip.gt(0.0))
-        clod = sfn.clod_height(g, p2)
+        clod = sfn.clod_height(g, p2) * (0.45 + g.attr(ATTR_DAMP) * 0.55)
         geo = lift(geo, clod * w_clod * (I(IN_CLOD_HEIGHT) * 0.5), churned)
     if mud:
         # soaked band just above the water table, for the shader

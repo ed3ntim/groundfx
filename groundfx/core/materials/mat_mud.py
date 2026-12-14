@@ -75,7 +75,9 @@ def build(tree, ctrl) -> None:
     # ---- local wetness --------------------------------------------------------
     # slider sets the level; the shore band and worked mud push it up, high
     # spots of the relief sit a little drier than the creases
-    local = (wet * 0.62 + shore * 0.5 + comp * 0.3 + dist * 0.35
+    # Worked ridges dull as the slurry rebuilds. Keep submerged mud wet.
+    motion = _attr(g, "gfx_motion").clamp(0.0, 1.0)
+    local = (wet * 0.62 + shore * 0.5 + comp * 0.3 + dist * 0.2 + motion * wet * 0.4
              + (0.5 - height) * 0.2).clamp(0.0, 1.0)
     soaked = sfn.smoothstep((local - 0.55) / 0.35)
     dryness = sfn.smoothstep((0.38 - local) / 0.3)

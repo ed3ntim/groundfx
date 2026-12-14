@@ -255,7 +255,6 @@ def push_all_inputs(obj) -> bool:
     set(md, gsim.IN_CELL_SIZE, size / prof.resolution, tag=False)
     set(md, gsim.IN_GRID_N, prof.resolution + 1, tag=False)
     set(md, gsim.IN_CARVE_SUBSTEPS, prof.substeps, tag=False)
-    set(md, gsim.IN_CONTACT_AA, 1.0 if st.hero_contact else 0.0, tag=False)
     emod.push_physics(md, ed, cohesion=coh, tag=False)
     set(md, gsim.IN_STICKINESS, st.stickiness, tag=False)
     set(md, gsim.IN_DRYING, st.drying, tag=False)
@@ -276,13 +275,30 @@ def repair_domain(obj, context) -> bool:
     """
     from ..core.materials import mat_builder as matb
 
+    md = obj.modifiers.get(MODIFIER_NAME)
+    # Keep authored physics when migrating an intact solver by socket name.
+    saved = {}
+    if md and md.node_group and md.node_group.name.startswith(gsim.NG_GROUND_SIM):
+        from ..utils.compat import iter_input_sockets
+        for socket in iter_input_sockets(md.node_group):
+            if socket.name in {gsim.IN_REPOSE, gsim.IN_COHESION, gsim.IN_YIELD,
+                                gsim.IN_COMPACT_ANGLE, gsim.IN_FLOW, gsim.IN_RECOVERY,
+                                gsim.IN_BOW_WAVE, gsim.IN_DISPLACE_RATIO, gsim.IN_CREEP,
+                                gsim.IN_SOFTEN, gsim.IN_MEMORY}:
+                value = modifier_io.get_input(md, socket.name)
+                if value is not None:
+                    saved[socket.name] = value
     tree = ensure_node_group(gsim.NG_GROUND_SIM, gsim.build)
     modifier_io.invalidate(tree.name)
-    md = obj.modifiers.get(MODIFIER_NAME)
     if md is None:
         md = obj.modifiers.new(MODIFIER_NAME, "NODES")
     md.node_group = tree
     push_all_inputs(obj)
+    if saved:
+        for socket in iter_input_sockets(tree):
+            if socket.name in saved:
+                modifier_io.set_input(md, socket.name, saved[socket.name], tag=False)
+        obj.update_tag()
     # A domain with no GroundFX material gets one back (unless the user has
     # their own material in the slot).
     if matb.domain_material(obj) is None and not obj.material_slots:

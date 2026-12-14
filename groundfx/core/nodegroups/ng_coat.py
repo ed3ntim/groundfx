@@ -62,9 +62,9 @@ PROFILES = {
                     rough=1.2, density=2000000.0, splash=0.04, cling=0.6,
                     damp=0.15, shore=0.0, run=1.0),
     # mud blots run down the face: longer than wide, ragged, mostly small
-    ELEM_MUD: dict(r_min=0.0006, r_max=0.0045, power=4.0, flat=0.3, ico=2,
-                   rough=1.7, density=220000.0, splash=0.09, cling=0.85,
-                   damp=1.0, shore=0.7, run=2.2),
+    ELEM_MUD: dict(r_min=0.0006, r_max=0.0045, power=4.0, flat=0.13, ico=2,
+                   rough=0.24, density=220000.0, splash=0.09, cling=0.85,
+                   damp=1.0, shore=0.7, run=2.6),
 }
 
 
@@ -191,11 +191,33 @@ def build(name: str = NG_COAT, element: str = ELEM_SAND):
                   rad * prof["flat"])
     ico = g.node("GeometryNodeMeshIcoSphere",
                  {"Radius": 1.0, "Subdivisions": prof["ico"]})
+    shape = g.out(ico, "Mesh")
+    if element == ELEM_MUD:
+        # Local +Y hangs down. Stretch a narrow tail away from a wide
+        # impact head. Keep relief small so the smear stays on the face.
+        p = g.position()
+        tail = p.y.max(0.0)
+        width = 1.12 - tail * 0.72
+        shape = g.out(g.node("GeometryNodeSetPosition",
+                             {"Geometry": shape,
+                              "Position": g.vec(p.x * width + tail * tail * 0.22,
+                                                p.y + tail * tail * 0.5,
+                                                p.z * width)}), 0)
     iop = g.node("GeometryNodeInstanceOnPoints",
-                 {"Points": placed, "Instance": g.out(ico, "Mesh"),
+                 {"Points": placed, "Instance": shape,
                   "Rotation": rot, "Scale": scale})
     inst = g.store(g.out(iop, 0), "gfx_rad", rad, domain="INSTANCE")
     mesh = g.out(g.node("GeometryNodeRealizeInstances", {"Geometry": inst}), 0)
+    if element == ELEM_MUD:
+        # Fray the outline in the tangent plane, preserving contact depth.
+        normal = g.attr("gfx_nw", "FLOAT_VECTOR").normalize()
+        warp = g.out(g.node("ShaderNodeTexNoise",
+                            {"Vector": g.position(), "Scale": 490.0,
+                             "Detail": 2.0}), "Color") - g.vec(0.5, 0.5, 0.5)
+        tangent = warp - normal * warp.dot(normal)
+        mesh = g.out(g.node("GeometryNodeSetPosition",
+                            {"Geometry": mesh,
+                             "Offset": tangent * (g.attr("gfx_rad") * 1.3)}), 0)
     lump = g.out(g.node("ShaderNodeTexNoise",
                         {"Vector": g.position(),
                          "Scale": 0.35 / prof["r_max"], "Detail": 2.0}), 0) - 0.5

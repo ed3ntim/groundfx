@@ -2,7 +2,7 @@
 """Attach and feed the surface stage (gen 3) on a domain.
 
 The stage is a second Geometry Nodes modifier after the solver. It exists
-per element: so far only sand has one. Everything here is idempotent, so the
+for each of the three materials. Everything here is idempotent, so the
 property callbacks, the rebuild path and the repair path can all call
 ``sync_surface`` without caring about the current state.
 """

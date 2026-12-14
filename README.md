@@ -16,11 +16,32 @@ renders in Cycles.
 | ![Snow: trench and bow wave behind a box](docs/g4_snow_hero_f045.png) | ![Mud: squeezed lobes, clots on the object, a puddle in the track](docs/g3_mud_hero.png) |
 | ![Sand: a ball hits the ground and throws a crown of sand](docs/g4_sand_impact_f012.png) | ![Snow: powder cloud raised by a moving object](docs/g4_snow_powder_f016.png) |
 
+## Material response in 0.9
+
+Drag a collider across a fresh domain, then lift it and keep playing.
+The floor of the track records the direction of travel. Loose sand settles
+quickly, compressed snow holds its shape and freshly worked mud flows
+more easily before regaining strength.
+
+| Solver input | Sand | Snow | Mud |
+|---|---:|---:|---:|
+| Motion Softening | 0.10 | 0.06 | 0.55 |
+| Motion Half Life (seconds) | 0.14 | 0.09 | 0.85 |
+
+Motion Softening sets the maximum reduction of slope resistance. Set it
+to zero to disable this effect. Motion Half Life controls how fast the
+effect fades at rest. The defaults are artistic approximations. The
+height field cannot represent a detached slab or an undercut bank.
+
+For older scenes, save a copy, free the bake and use **Repair Node Setup**
+on each domain. Check your settings before rebaking. Existing materials
+are retained. Create a fresh domain to compare the new shaders.
+
 ## Features
 
 - **Ground solver.** A 2.5D height field over a static base. Removed
   material is pushed into a bow wave, slopes avalanche to the angle of
-  repose, and mass is conserved exactly. Mud has a yield stress: thin mud
+  repose, and pairwise transfers conserve mass. Compaction removes a configured fraction of displaced volume. Mud has a yield stress: thin mud
   stays on a slope, thick mud flows. Mud, and sand slightly, creeps below
   its angle of repose, so banks and crests sag into soft, rounded walls.
 - **Colliders.** Any mesh or a collection of meshes. Rotation and
@@ -75,7 +96,6 @@ Useful settings on the domain panel:
 |---|---|
 | Quality | Grid resolution, from Low (64²) to Ultra (512²), with a live cost estimate |
 | Domain Size, Material Height | Extent and depth of the material |
-| Hero Contact | Supersamples the contact edge for a sharp imprint in close-ups. Costs more per frame |
 | Look | Base colour, roughness, detail, wetness, surface detail, spray and dust |
 | Standing Water, Water Level, Waves | Mud only: the water table that fills hollows and tracks, and how strongly objects stir it up (0 keeps it still) |
 | Cache | Bake the simulation (save the .blend first for a disk cache) |

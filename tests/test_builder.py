@@ -139,9 +139,15 @@ def test_ensure_node_group_reuses_and_rebuilds():
     # Stale stamp => rebuild.
     from groundfx.core.constants import PROP_NG_VERSION
     t1[PROP_NG_VERSION] = -1
+    owner = bpy.data.objects.new("LegacyDomain", bpy.data.meshes.new("LegacyGrid"))
+    md = owner.modifiers.new("Legacy", "NODES")
+    md.node_group = t1
     ng_library.ensure_node_group("gfx_test_ensure", build)
     harness.eq("rebuilt on stale", calls["n"], 2)
 
+    harness.check("rebuild preserves other modifiers", md.node_group == t1)
+    bpy.data.objects.remove(owner, do_unlink=True)
+    bpy.data.node_groups.remove(t1)
     leftover = bpy.data.node_groups.get("gfx_test_ensure")
     if leftover:
         bpy.data.node_groups.remove(leftover)

@@ -55,3 +55,16 @@ def test_repair_recreates_a_missing_modifier():
     harness.check("repair recreated the modifier",
                   obj.modifiers.get(MODIFIER_NAME) is not None)
     bpy.data.objects.remove(obj, do_unlink=True)
+
+
+def test_repair_keeps_authored_physics():
+    _reset()
+    from groundfx.ops.op_add import create_domain, repair_domain
+
+    obj = create_domain(bpy.context, ELEM_SAND)
+    md = obj.modifiers[MODIFIER_NAME]
+    modifier_io.set_input(md, gsim.IN_FLOW, 0.37)
+    repair_domain(obj, bpy.context)
+    harness.check("custom flow survives repair",
+                  abs(modifier_io.get_input(md, gsim.IN_FLOW) - 0.37) < 1e-5)
+    bpy.data.objects.remove(obj, do_unlink=True)

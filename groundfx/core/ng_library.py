@@ -3,12 +3,8 @@
 
 Every GroundFX node group is stamped with ``NODEGROUP_VERSION`` in a custom
 property. ``ensure_node_group`` returns an up-to-date group, rebuilding it only
-when the stored stamp is missing or stale. This is what lets an addon update
-migrate a user's old scene: the modifier keeps pointing at the same-named
-group, which gets rebuilt against the running Blender version.
-
-Parameter migration (carrying old input values across a rebuild by socket
-*name*, not index) is added in E1-S2 once real solver groups exist.
+when the stored stamp is missing or stale. Existing users keep their old tree until explicitly
+repaired. Removing a shared group would unlink every other domain.
 """
 from __future__ import annotations
 
@@ -45,6 +41,10 @@ def ensure_node_group(name: str, build_fn) -> bpy.types.NodeTree:
         log.info("rebuilding node group %s (stamp %s -> %s)",
                  name, _version_of(existing), NODEGROUP_VERSION)
 
+    if existing is not None and existing.users:
+        # Keep other modifiers and their socket values intact. Blender
+        # removes unused local groups when the scene is saved and reopened.
+        existing.name = f"{name}.legacy"
     tree = build_fn(name)
     _stamp(tree)
     return tree

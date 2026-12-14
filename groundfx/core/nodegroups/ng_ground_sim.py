@@ -69,7 +69,8 @@ IN_CELL_SIZE = "Cell Size"
 IN_GRID_N = "Grid N"
 IN_DISPLACE_RATIO = "Displacement Ratio"
 IN_BOW_WAVE = "Bow Wave"
-IN_CONTACT_AA = "Contact AA"
+IN_SOFTEN = "Motion Softening"
+IN_MEMORY = "Motion Half Life"
 IN_DRYING = "Drying"
 IN_SPRAY = "Spray"
 IN_SPRAY_LIFT = "Spray Lift"
@@ -138,8 +139,10 @@ def _interface(b):
             description="How far ahead of a moving collider material lands")
     b.input(IN_CARVE_SUBSTEPS, "NodeSocketInt", default=2, min=1,
             max=MAX_SUBSTEPS)
-    b.input(IN_CONTACT_AA, "NodeSocketFloat", default=0.0, min=0.0, max=1.0,
-            description="Reserved: sub-cell contact edge smoothing")
+    b.input(IN_SOFTEN, "NodeSocketFloat", default=0.1, min=0.0, max=0.9,
+            description="Fraction of loose slope resistance lost during motion")
+    b.input(IN_MEMORY, "NodeSocketFloat", default=0.15, min=0.01, max=10.0,
+            description="Seconds for motion softening to halve at rest")
     b.input(IN_DRYING, "NodeSocketFloat", default=0.006, min=0.0, max=1.0,
             description="How fast freshly exposed (damp, darker) material "
                         "dries per frame")
@@ -315,7 +318,12 @@ def _relax(g, b, geo, inp):
 
     tan_eff = g.math("TANGENT",
                      (inp["repose"] + comp * inp["compact"]).min(math.radians(85)))
-    slope_ok = tan_eff + inp["cohesion"]
+    # The donor determines stability, irrespective of pair ownership.
+    # A resting pile resists more than grains already sliding. In mud
+    # the same state also weakens the yield term until structure rebuilds.
+    strength = 1.0 - inp["soften"] * g.attr("gfx_motion")
+    resistance = g.vec((tan_eff + inp["cohesion"]) * strength,
+                       inp["yield"] * strength, 0.0)
     rate = inp["flow"] * _PAIR_RATE
     # Creep: a plain diffusion flux per direct pair, scaled so the rate in
     # m^2/frame does not depend on cell size or iteration count. A straight
@@ -346,7 +354,9 @@ def _relax(g, b, geo, inp):
         stick = inp["stick"] * 1.5 * cov.max(cov_j)
         diff = s - s_j
         m_pair = ((m + m_j) * 0.5).max(1e-4)
-        stable = (slope_ok + stick + inp["yield"] / m_pair) * (cell * dist * stride)
+        other = g.sample_index(geo, resistance, i + stride * step, kind="FLOAT_VECTOR")
+        donor = g.switch(diff.gt(0.0), other, resistance, kind="VECTOR")
+        stable = (donor.x + stick + donor.y / m_pair) * (cell * dist * stride)
         free = g.math("MULTIPLY", stride.lt(1.5), cov.max(cov_j).lt(0.5))
         over = ((diff.abs() - stable).max(0.0) * rate
                 + diff.abs() * creep * free)
@@ -363,6 +373,11 @@ def _relax(g, b, geo, inp):
         inflow = val if inflow is None else inflow + val
     delta = inflow - out_sum
     cov2 = g.attr(ATTR_COV).gt(0.5)
+    # Direct transport activates the next pass. Ignore tiny creep and
+    # long-range numerical redistribution when detecting an avalanche.
+    sliding = ((delta.abs() / cell - 0.002) * 8.0).clamp(0.0, 1.0)
+    cap_geo = g.store(cap_geo, "gfx_motion",
+                      g.attr("gfx_motion").max(sliding * stride.lt(1.5)))
     geo2 = g.store(cap_geo, ATTR_TOP, (g.attr(ATTR_TOP) + delta * cov2).max(0.0))
     geo2 = g.store(geo2, ATTR_HEIGHT,
                    (g.attr(ATTR_HEIGHT) + delta * (1.0 - cov2)).max(0.0))
@@ -484,6 +499,7 @@ def build(name: str = NG_GROUND_SIM):
         return g.out(gin, key)
 
     inp = {
+        "soften": I(IN_SOFTEN),
         "n": I(IN_GRID_N), "cell": I(IN_CELL_SIZE), "repose": I(IN_REPOSE),
         "cohesion": I(IN_COHESION), "yield": I(IN_YIELD),
         "compact": I(IN_COMPACT_ANGLE), "flow": I(IN_FLOW),
@@ -500,7 +516,7 @@ def build(name: str = NG_GROUND_SIM):
     geo0 = g.store(geo0, ATTR_HEIGHT, I(IN_MATERIAL_HEIGHT) + g.attr("gfx_init"))
     geo0 = g.store(geo0, "gfx_rest", I(IN_MATERIAL_HEIGHT) + g.attr("gfx_init"))
     for a in (ATTR_OCC, ATTR_COMP, ATTR_CARVE, ATTR_COV, ATTR_ZHI, ATTR_TOP,
-              ATTR_DIST, ATTR_DAMP, "gfx_wave", "gfx_wvel", "gfx_sub"):
+              ATTR_DIST, ATTR_DAMP, "gfx_motion", "gfx_wave", "gfx_wvel", "gfx_sub"):
         geo0 = g.store(geo0, a, 0.0)
     geo0 = g.store(geo0, ATTR_LO, 1e6)
     geo0 = g.store(geo0, ATTR_AGE, 1000.0)
@@ -568,6 +584,17 @@ def build(name: str = NG_GROUND_SIM):
     geo = g.store(geo, ATTR_HEIGHT, g.attr(ATTR_HEIGHT) - removed)
 
     # ---- 3. displace ----------------------------------------------------------
+    # Compression follows penetration into the original bed. A grazing
+    # contact must neither stamp the shader nor harden the whole column.
+    rest = g.attr("gfx_rest").max(1e-5)
+    strain = ((rest - g.attr(ATTR_HEIGHT)) / rest).clamp(0.0, 1.0)
+    prior = g.attr(ATTR_COMP)
+    retained = (1.0 - I(IN_RECOVERY) * 0.3).pow(dt * 24.0)
+    packed = g.switch(occ.gt(0.5), prior * retained, prior.max(strain))
+    geo = g.store(geo, ATTR_COMP, packed)
+    memory = g.math("POWER", 0.5, dt / I(IN_MEMORY).max(0.01))
+    shear = (removed / (rest * 0.2)).min(1.0)
+    geo = g.store(geo, "gfx_motion", (g.attr("gfx_motion") * memory).max(shear))
     pushed = removed * I(IN_DISPLACE_RATIO)
     geo, arrive = _displace(g, geo, inp, pushed, vel)
 
@@ -586,8 +613,6 @@ def build(name: str = NG_GROUND_SIM):
 
     # ---- 5. fields ----------------------------------------------------------------
     occ_a = g.attr(ATTR_OCC)
-    comp = (g.attr(ATTR_COMP) * (1.0 - I(IN_RECOVERY) * 0.3)).max(occ_a)
-    geo = g.store(geo, ATTR_COMP, comp)
     vel = g.attr("gfx_vel", "FLOAT_VECTOR")
     vflat = g.vec(vel.x, vel.y, 0.0)
     flow = g.mix(g.attr(ATTR_FLOW, "FLOAT_VECTOR"), vflat.normalize(),
@@ -601,10 +626,10 @@ def build(name: str = NG_GROUND_SIM):
     # rest level (a thin spill of surface sand stays dry, a deep cut or a
     # thick heap is damp) and dries out again over time.
     moved = ((g.attr(ATTR_HEIGHT) - g.attr("gfx_h0")).abs() / _DIST_FULL
-             + g.attr(ATTR_OCC)).min(1.0)
+             + (g.attr(ATTR_CARVE) / _DIST_FULL).min(1.0)).min(1.0)
     geo = g.store(geo, ATTR_DIST, (g.attr(ATTR_DIST) + moved).min(1.0))
     depth = ((g.attr(ATTR_HEIGHT) - g.attr("gfx_rest")).abs() / _DAMP_DEPTH).min(1.0)
-    fresh = ((moved * 3.0).min(1.0) * depth).max(g.attr(ATTR_OCC))
+    fresh = ((moved * 3.0).min(1.0) * depth).max((g.attr(ATTR_CARVE) / _DAMP_DEPTH).min(1.0))
     damp = (g.attr(ATTR_DAMP) * (1.0 - I(IN_DRYING))).max(fresh)
     geo = g.store(geo, ATTR_DAMP, damp)
 

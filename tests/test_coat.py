@@ -160,6 +160,13 @@ def test_mud_spatters_higher_than_sand():
         domain, cube = _scene(element)
         _plough(domain, cube)
         co = _verts(op_coat.find_coat(domain, cube))
+        if element == ELEM_MUD and len(co):
+            rel = np.abs(co - np.array(cube.location))
+            # Exclude overhangs around corners and inspect the flat faces.
+            middle = np.sort(rel, axis=1)[:, 1] < _S - 0.01
+            depth = rel[middle].max(axis=1) - _S
+            harness.check("mud stays within a thin film on flat faces",
+                          len(depth) > 0 and np.percentile(depth, 99) < 0.0015)
         heights[element] = (np.percentile(co[:, 2], 99) if len(co) else -1.0)
     harness.check("both elements leave a coat",
                   heights[ELEM_SAND] > 0 and heights[ELEM_MUD] > 0, f"{heights}")

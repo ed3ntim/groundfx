@@ -30,8 +30,13 @@ def eq(name: str, got, want) -> bool:
 
 def run(test_funcs) -> int:
     """Run each zero-arg test function; return an exit code (0 = all pass)."""
+    import bpy
     for fn in test_funcs:
         try:
+            # Blender freezes simulation caches past the scene end. A short
+            # Live test must not truncate later recovery or repose tests.
+            scene = bpy.context.scene
+            scene.frame_start, scene.frame_end = 1, 250
             fn()
         except Exception:  # noqa: BLE001 -- a crashing test is a failed test
             check(f"{fn.__name__}:exception", False,

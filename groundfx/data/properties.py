@@ -47,11 +47,7 @@ def _domain_modifier(obj):
 
 
 def _push_element(self, context):
-    """Switch the material: push the new element's physics to the solver (E5-S1).
-
-    The shader swap lands in E8; for now the physics parameters change
-    atomically so the behaviour matches the chosen element immediately.
-    """
+    """Update physics, surface and appearance for the active element."""
     global _look_guard
     obj = self.id_data
     obj[PROP_ELEMENT] = self.element
@@ -181,14 +177,6 @@ def _push_collider_collection(self, context):
                               self.collider_collection)
 
 
-def _push_hero_contact(self, context):
-    obj = self.id_data
-    md = _domain_modifier(obj)
-    if md:
-        modifier_io.set_input(md, gsim.IN_CONTACT_AA,
-                              1.0 if self.hero_contact else 0.0)
-
-
 def _push_stickiness(self, context):
     """Push the static-friction margin into the solver (P1)."""
     if _look_guard:
@@ -284,11 +272,6 @@ class GroundFXObjectSettings(bpy.types.PropertyGroup):
     collider_pick: bpy.props.PointerProperty(
         name="Add Collider", type=bpy.types.Object, update=_pick_collider,
         description="Pick an object to add it to this domain's colliders")
-
-    hero_contact: bpy.props.BoolProperty(
-        name="Hero Contact", default=False, update=_push_hero_contact,
-        description="Supersample the contact edge for a silhouette-accurate "
-                    "imprint (product/hero shots). Costs more per frame")
 
     terrain: bpy.props.PointerProperty(
         name="Terrain", type=bpy.types.Object,

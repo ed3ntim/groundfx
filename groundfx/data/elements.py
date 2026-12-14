@@ -18,12 +18,12 @@ from ..core.constants import ELEM_SAND, ELEM_SNOW, ELEM_MUD
 
 class ElementDefaults:
     __slots__ = ("key", "label", "repose_deg", "cohesion", "flow_rate",
-                 "density", "wetness", "compaction", "recovery", "bow_wave",
+                 "density", "wetness", "recovery", "bow_wave",
                  "stickiness", "yield_m", "compact_deg", "displace", "spray",
                  "wet_cohesion", "creep")
 
     def __init__(self, key, label, repose_deg, cohesion, flow_rate, density,
-                 wetness, compaction, recovery, bow_wave, stickiness=0.0,
+                 wetness, recovery, bow_wave, stickiness=0.0,
                  yield_m=0.0, compact_deg=12.0, displace=0.95, spray=0.0,
                  wet_cohesion=0.4, creep=0.0):
         self.key = key
@@ -33,7 +33,6 @@ class ElementDefaults:
         self.flow_rate = flow_rate        # relaxation damping 0..1
         self.density = density            # kg/m^3 (informational + spray mass)
         self.wetness = wetness            # 0..1 baseline moisture
-        self.compaction = compaction      # how readily it packs 0..1
         self.recovery = recovery          # how fast compaction relaxes 0..1
         self.bow_wave = bow_wave          # directional heaping ahead 0..1
         self.stickiness = stickiness      # clings to colliders 0..1 (coat)
@@ -66,17 +65,17 @@ class ElementDefaults:
 DEFAULTS = {
     ELEM_SAND: ElementDefaults(
         ELEM_SAND, "Sand", repose_deg=34.0, cohesion=0.02, flow_rate=1.0,
-        density=1600.0, wetness=0.0, compaction=0.05, recovery=0.1,
+        density=1600.0, wetness=0.0, recovery=0.1,
         bow_wave=0.7, stickiness=0.15, yield_m=0.0, compact_deg=5.0,
-        displace=0.95, spray=0.85, creep=1e-6),
+        displace=0.95, spray=0.85, creep=3e-7),
     ELEM_SNOW: ElementDefaults(
         ELEM_SNOW, "Snow", repose_deg=40.0, cohesion=0.25, flow_rate=0.6,
-        density=150.0, wetness=0.1, compaction=0.65, recovery=0.0,
+        density=150.0, wetness=0.1, recovery=0.0,
         bow_wave=0.5, stickiness=0.6, yield_m=0.0, compact_deg=35.0,
         displace=0.35, spray=0.8),
     ELEM_MUD: ElementDefaults(
         ELEM_MUD, "Mud", repose_deg=10.0, cohesion=0.0, flow_rate=0.7,
-        density=1750.0, wetness=0.6, compaction=0.0, recovery=0.0,
+        density=1750.0, wetness=0.6, recovery=0.0,
         bow_wave=0.5, stickiness=0.8, yield_m=0.003, compact_deg=4.0,
         displace=1.0, spray=0.6, wet_cohesion=0.15, creep=4.5e-6),
 }
@@ -86,12 +85,23 @@ def defaults(key: str) -> ElementDefaults:
     return DEFAULTS[key]
 
 
+# Peak fractional weakening and half-life in seconds. Artistic defaults.
+MOTION = {
+    ELEM_SAND: (0.10, 0.14),
+    ELEM_SNOW: (0.06, 0.09),
+    ELEM_MUD: (0.55, 0.85),
+}
+
+
 def push_physics(md, ed: ElementDefaults, *, cohesion=None, tag=True) -> None:
     """Push one element's full physics set into a solver modifier."""
     from ..core import modifier_io
     from ..core.nodegroups import ng_ground_sim as gsim
 
     set_ = modifier_io.set_input
+    soften, memory = MOTION[ed.key]
+    set_(md, gsim.IN_SOFTEN, soften, tag=False)
+    set_(md, gsim.IN_MEMORY, memory, tag=False)
     set_(md, gsim.IN_REPOSE, ed.repose_rad, tag=False)
     set_(md, gsim.IN_COHESION, ed.cohesion if cohesion is None else cohesion,
          tag=False)

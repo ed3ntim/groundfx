@@ -99,7 +99,6 @@ class GFX_PT_domain(bpy.types.Panel):
         col.prop(st, "terrain")
         if st.terrain is not None:
             col.label(text="Press Rebuild to conform to terrain", icon="INFO")
-        col.prop(st, "hero_contact")
 
 
 class GFX_UL_colliders(bpy.types.UIList):

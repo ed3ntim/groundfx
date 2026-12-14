@@ -50,7 +50,9 @@ def build(tree, ctrl, *, grain_size=GRAIN_SIZE) -> None:
     # smooth and glittering.
     dist = g.out(g.node("ShaderNodeAttribute", attribute_name=ATTR_DIST,
                         attribute_type="GEOMETRY"), "Factor").clamp(0.0, 1.0)
-    broken = dist * (1.0 - comp)
+    # A thin broken crust stays powdery until compressed into a dense track.
+    glaze = sfnstep((comp - 0.25) / 0.55)
+    broken = dist * (1.0 - glaze)
     # Broken snow is loose grains and tiny crumbs: a fine, irregular,
     # high-contrast grain. A smooth 5 mm noise read as a soft kneaded mass;
     # Voronoi cells with gaps (tried at 3.5 and 9 mm) read as reptile skin
@@ -97,7 +99,7 @@ def build(tree, ctrl, *, grain_size=GRAIN_SIZE) -> None:
     col = g.mix(col, col * g.vec(0.72, 0.80, 0.93), pore * 0.7)
 
     roughness = rough * (0.85 + macro * 0.3)
-    roughness = g.mix(roughness, rough * 0.6, comp * 0.5)
+    roughness = g.mix(roughness, rough * 0.42, glaze * 0.75)
     roughness = g.mix(roughness, 0.9, broken * 0.5)
     roughness = g.mix(roughness, 0.08, wet).clamp(0.02, 1.0)
 

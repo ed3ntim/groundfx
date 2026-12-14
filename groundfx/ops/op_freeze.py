@@ -157,7 +157,6 @@ class GFX_OT_photo_setup(bpy.types.Operator):
     def execute(self, context):
         domain = _active_domain(context)
         st = domain.groundfx
-        st.hero_contact = True  # silhouette-accurate contact edge
         md = domain.modifiers.get(MODIFIER_NAME)
         if md:
             # A denser relaxation settles the surface more cleanly for a still.

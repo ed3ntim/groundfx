@@ -126,3 +126,20 @@ def mud_lobes(g, P):
 def dune_height(g, P):
     """Very broad undulation for the far surround, about -1..1."""
     return _noise(g, P, scale=0.045, detail=2.0, roughness=0.45) * 2.0
+
+
+def drag_marks(g, P, scale):
+    """Fine grooves on the compressed floor in tool-aligned coordinates."""
+    ridges = _noise(g, P, scale=scale, detail=2.0)
+    return (ridges.abs() * 4.0 - 0.45).clamp(-0.45, 0.8)
+
+
+def snow_crust(g, P):
+    """Broken snow plates with irregular seams and short, blunt edges."""
+    warp = g.vec(_noise(g, P, 32.0), _noise(g, P + (1.3, 5.2, 0.0), 32.0), 0.0)
+    Q = P + warp * 0.018
+    edge = g.node("ShaderNodeTexVoronoi", {"Vector": Q, "Scale": 28.0},
+                  feature="DISTANCE_TO_EDGE", voronoi_dimensions="2D")
+    plate = smoothstep(g.out(edge, "Distance") * 6.0)
+    bulk = _noise(g, Q, 14.0, 3.0)
+    return bulk * 2.1 + (plate - 0.5) * 0.62 + _noise(g, P, 95.0) * 0.55

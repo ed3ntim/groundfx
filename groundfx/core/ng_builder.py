@@ -121,6 +121,10 @@ class NodeTreeBuilder:
 
         Purely cosmetic — makes the generated tree readable in the editor.
         """
+        # Socket.links scans the entire tree. Index incoming edges once.
+        parents = {}
+        for link in self.tree.links:
+            parents.setdefault(link.to_node, []).append(link.from_node)
         depth: dict[bpy.types.Node, int] = {}
 
         def node_depth(node, seen) -> int:
@@ -130,9 +134,8 @@ class NodeTreeBuilder:
                 return 0  # cycle guard (shouldn't happen in our DAGs)
             seen = seen | {node}
             best = 0
-            for inp in node.inputs:
-                for link in inp.links:
-                    best = max(best, node_depth(link.from_node, seen) + 1)
+            for parent in parents.get(node, ()):
+                best = max(best, node_depth(parent, seen) + 1)
             depth[node] = best
             return best
 

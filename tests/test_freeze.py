@@ -119,7 +119,7 @@ def test_bake_and_free():
 
 
 def test_photo_setup():
-    """E7-T11: photo setup turns on hero contact and Cycles."""
+    """E7-T11: photo setup raises relaxation and enables Cycles."""
     _reset()
     from groundfx.ops.op_add import create_domain
     from groundfx.core import modifier_io
@@ -128,7 +128,6 @@ def test_photo_setup():
     bpy.context.view_layer.objects.active = obj
     bpy.ops.groundfx.photo_setup()
 
-    harness.check("hero contact enabled", obj.groundfx.hero_contact)
     harness.check("engine is Cycles",
                   bpy.context.scene.render.engine == "CYCLES")
     md = obj.modifiers[MODIFIER_NAME]

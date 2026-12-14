@@ -5,6 +5,25 @@ All notable changes to GroundFX. Versions follow
 `v<version>` and a ZIP on the
 [releases page](https://github.com/ed3ntim/groundfx/releases).
 
+## 0.9.0 - 2026-12-14
+
+### Material response
+
+- Sand slides more readily while moving. Dry banks break up less than damp ones.
+- Snow packs with penetration depth. A broken crust surrounds the smoother track.
+- Worked mud temporarily loses resistance and shines where the tool stirred it.
+- Mud on vertical faces forms thinner streaks with irregular edges.
+- Grooves follow the direction of travel across all three materials.
+- The higher column now sets the strength of a slope in either grid direction.
+- Motion Softening and Motion Half Life are available on the solver modifier.
+
+### Editing older scenes
+
+- Repair Node Setup keeps common physics values and leaves other domains
+  using their previous node group until you repair them individually.
+- Removed Hero Contact. The previous solver ignored this switch.
+- Rebuild bakes before comparing motion. Use a fresh domain to see all new shaders.
+
 ## 0.8.7 - 2026-11-20
 
 ### Changed
