@@ -31,6 +31,13 @@ def test_snow_cover():
         return max(v.co.z for v in mesh().vertices)
 
     modifier_io.set_input(md, "Snow Depth", 0.02)
+    from groundfx.core.constants import PROP_NG_VERSION
+    old = md.node_group
+    old[PROP_NG_VERSION] = -1
+    harness.eq("update existing cover", bpy.ops.groundfx.refresh_cover(), {"FINISHED"})
+    harness.check("new tree preserves targets and resolution",
+                  md.node_group != old and modifier_io.get_input(md, "Targets") == targets
+                  and modifier_io.get_input(md, "Resolution") == 48)
     low = peak()
     harness.check("snow follows translated target top", 2.517 < low < 2.524, str(low))
     modifier_io.set_input(md, "Snow Depth", 0.18)
@@ -47,3 +54,35 @@ def test_snow_cover():
     for obj in (cube, cover):
         bpy.data.objects.remove(obj, do_unlink=True)
     bpy.data.collections.remove(targets)
+
+
+def test_round_silhouette():
+    """An oblique curved silhouette must not follow the square grid."""
+    _reset()
+    from groundfx.ops.op_snow_cover import create_cover
+    import numpy as np
+
+    ctx = bpy.context
+    targets = bpy.data.collections.new("Round snow test")
+    ctx.scene.collection.children.link(targets)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=0.45, depth=0.1)
+    target = ctx.object
+    targets.objects.link(target)
+    cover = create_cover(ctx, targets)
+    try:
+        md = cover.modifiers[0]
+        modifier_io.set_input(md, "Resolution", 96)
+        modifier_io.set_input(md, "Snow Depth", 0.02)
+        me = cover.evaluated_get(ctx.evaluated_depsgraph_get()).data
+        xyz = np.array([v.co[:] for v in me.vertices])
+        ring = xyz[xyz[:, 2] < 0.05]
+        radii = np.linalg.norm(ring[:, :2], axis=1)
+        harness.check("snow skirt intersects the support", len(ring) > 160)
+        harness.check("round lip follows the cylinder within one cell",
+                      abs(np.median(radii) - 0.45) < 0.9 / 95, str(np.median(radii)))
+        harness.check("rim scatter stays below a quarter cell",
+                      np.std(radii) < 0.25 * 0.9 / 95, str(np.std(radii)))
+    finally:
+        for obj in (cover, target):
+            bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.collections.remove(targets)

@@ -5,6 +5,21 @@ All notable changes to GroundFX. Versions follow
 `v<version>` and a ZIP on the
 [releases page](https://github.com/ed3ntim/groundfx/releases).
 
+## 0.11.0 - 2026-12-14
+
+### Snow and mud in close-up
+
+- Snow Cover now rounds the perimeter independently, checks the surface
+  beneath it and extends lower banks toward nearby obstacles.
+- Rendered snow lips carry small instanced crystals. The viewport skips
+  those extra instances.
+- Select an older cover and choose Update Snow Cover to keep its targets,
+  material, depth and resolution.
+- Mud marks use stable point IDs, individual outlines, runs and secondary
+  droplets. The material uses finer relief on the thin deposited film.
+- For existing mud domains, free the bake and use Refresh Coats. Older
+  materials retain their shader. New domains use the updated film shader.
+
 ## 0.10.0 - 2026-12-14
 
 ### Snow Cover

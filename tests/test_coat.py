@@ -161,6 +161,22 @@ def test_mud_spatters_higher_than_sand():
         _plough(domain, cube)
         co = _verts(op_coat.find_coat(domain, cube))
         if element == ELEM_MUD and len(co):
+            obj = op_coat.find_coat(domain, cube)
+            mesh = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+            def values(name):
+                result = np.empty(len(co), dtype=np.float32)
+                mesh.attributes[name].data.foreach_get("value", result)
+                return result
+
+            part = values("gfx_part")
+            seed = values("gfx_seed")
+            radius = values("gfx_rad")
+            harness.check("mud has secondary droplets", np.any(part > 0))
+            harness.check("only large impacts spawn satellites",
+                          np.all(radius[part > 0] < 0.0035))
+            harness.check("each impact retains a single radius",
+                          np.all(np.diff(radius)[np.diff(seed) == 0] == 0))
+            harness.check("mud vertices are finite", np.isfinite(co).all())
             rel = np.abs(co - np.array(cube.location))
             # Exclude overhangs around corners and inspect the flat faces.
             middle = np.sort(rel, axis=1)[:, 1] < _S - 0.01

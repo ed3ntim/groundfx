@@ -62,7 +62,7 @@ PROFILES = {
                     rough=1.2, density=2000000.0, splash=0.04, cling=0.6,
                     damp=0.15, shore=0.0, run=1.0),
     # mud blots run down the face: longer than wide, ragged, mostly small
-    ELEM_MUD: dict(r_min=0.0006, r_max=0.0045, power=4.0, flat=0.13, ico=2,
+    ELEM_MUD: dict(r_min=0.0006, r_max=0.0045, power=4.0, flat=0.075, ico=3,
                    rough=0.24, density=220000.0, splash=0.09, cling=0.85,
                    damp=1.0, shore=0.7, run=2.6),
 }
@@ -91,6 +91,77 @@ def _interface(b, prof):
             subtype="DISTANCE",
             description="How far outside a face the ground is sampled")
     b.output(OUT_GEOMETRY, "NodeSocketGeometry")
+
+
+def _satellites(g, points):
+    """Split larger impacts into a main blot, lobes and fine spatter."""
+    seed = g.attr("gfx_seed")
+    radius = g.attr("gfx_rad")
+    amount = 1.0 + radius.gt(0.0014) * g.random(41, 1.0, 5.0, seed).floor()
+    dup = g.node("GeometryNodeDuplicateElements", {"Geometry": points, "Amount": amount},
+                 domain="POINT")
+    part = g.out(dup, "Duplicate Index")
+    pts = g.store(g.out(dup, "Geometry"), "gfx_part", part)
+    child = g.attr("gfx_part")
+    key = seed * 8.0 + child
+    small = child.gt(0.5)
+    normal = g.attr("gfx_nw", "FLOAT_VECTOR")
+    v = g.vec(*(g.random(k, -1.0, 1.0, key) for k in (42, 43, 44)))
+    tangent = (v - normal * v.dot(normal)).normalize()
+    spread = g.random(45, 0.7, 2.7, key)
+    ratio = g.switch(small, 1.0, g.random(46, 0.13, 0.62, key) / spread.max(1.0))
+    offset = tangent * (small * spread * radius) - normal * (radius * 0.0375 * (1.0 - ratio))
+    pts = g.out(g.node("GeometryNodeSetPosition", {"Geometry": pts, "Offset": offset}))
+    pts = g.store(pts, "gfx_rad", radius * ratio)
+    return g.store(pts, "gfx_seed", key)
+
+
+def _smears(g, mesh):
+    """Vary impact azimuth, run length, asymmetric lobes and rim by stable ID."""
+    seed = g.attr("gfx_seed")
+    rad = g.attr("gfx_rad")
+    normal = g.attr("gfx_nw", "FLOAT_VECTOR").normalize()
+    center = g.attr("gfx_center", "FLOAT_VECTOR")
+    unit = g.attr("gfx_unit", "FLOAT_VECTOR")
+    delta = g.position() - center
+    flat = delta - normal * delta.dot(normal)
+    # Large impacts can run, while small satellites bead or fan out.
+    run = g.random(51, 0.0, 1.0, seed).pow(1.7) * (rad / 0.002).min(1.0)
+    angle = g.random(52, -2.9, 2.9, seed) * (1.0 - run * 0.92)
+    noise = g.out(g.node("ShaderNodeTexNoise",
+                         {"Vector": g.vec(unit.x, unit.y, 0.0) * 1.6 + g.vec(seed.fmod(217.0), 0.0, 0.0),
+                          "Scale": 1.0, "Detail": 2.0}))
+    # Rounded, unequal fingers. Use the same footprint on the two sides
+    # of the film so the outline does not fold back through itself.
+    polar = g.vec(unit.x, unit.y, 0.0).normalize()
+    flow_noise = g.out(g.node("ShaderNodeTexNoise",
+                              {"Vector": polar * 1.18 + g.vec(0.0, seed.fmod(509.0), 0.0),
+                               "Scale": 1.0, "Detail": 1.0}))
+    ridges = ((flow_noise - 0.38) * 2.8).clamp(0.0, 1.0)
+    fingers = ridges.pow(2.0) * g.random(55, 0.28, 1.15, seed) * (1.0 - run)
+    width = 0.89 + (noise - 0.5) * 0.84 + fingers
+    # Flatten the footprint across the incoming direction, then rotate
+    # the whole mark. Rotating a circular outline alone changes little.
+    side = g.vmath("CROSS_PRODUCT", normal, g.vec(0.0, 0.0, -1.0)).normalize()
+    projected = flat - side * (flat.dot(side) * g.random(56, 0.0, 0.48, seed))
+    axis = g.out(g.node("ShaderNodeVectorRotate",
+                        {"Vector": projected, "Axis": normal, "Angle": angle},
+                        rotation_type="AXIS_ANGLE"), "Vector")
+    down = g.vec(0.0, 0.0, -1.0)
+    fall = (down - normal * down.dot(normal)).normalize()
+    along = axis.dot(fall)
+    tail = (along / rad.max(1e-6)).max(0.0)
+    outline = axis * (width * (1.0 - tail * run * 0.48))
+    outline = outline + fall * (rad * run * (tail * tail * 2.65 - 0.18))
+    # Thin sheet at the outside, pooled bead below a run. Keep both
+    # sides of the mesh in contact with the collider.
+    rim = (1.0 - unit.z.abs()).pow(2.0)
+    pool = (tail * run).pow(2.0)
+    relief = delta.dot(normal) * (0.78 + noise * 0.42 + pool * 0.85)
+    relief = relief - rad * (0.031 * rim)
+    mesh = g.out(g.node("GeometryNodeSetPosition",
+                        {"Geometry": mesh, "Position": center + outline + normal * relief}))
+    return g.store(mesh, "gfx_film", 1.0)
 
 
 def build(name: str = NG_COAT, element: str = ELEM_SAND):
@@ -130,6 +201,8 @@ def build(name: str = NG_COAT, element: str = ELEM_SAND):
     pts = g.out(dist_node, "Points")
     pts = g.store(pts, "gfx_n", g.out(dist_node, "Normal"), kind="FLOAT_VECTOR")
     ident = g.index()
+    if element == ELEM_MUD:
+        pts = g.store(pts, "gfx_seed", ident)
     pts = g.store(pts, "gfx_r", g.random(31, 0.0, 1.0, ident))
     pts = g.store(pts, "gfx_r2", g.random(32, 0.0, 1.0, ident))
     pts = g.store(pts, "gfx_stuck", 0.0)
@@ -170,7 +243,8 @@ def build(name: str = NG_COAT, element: str = ELEM_SAND):
     nw2 = dir_world(g.attr("gfx_n", "FLOAT_VECTOR"))
     t = g.attr("gfx_r")
     # sizes from an independent draw, so the high splashes are not all tiny
-    s = g.random(33, 0.0, 1.0, g.index())
+    seed = g.attr("gfx_seed") if element == ELEM_MUD else g.index()
+    s = g.random(33, 0.0, 1.0, seed)
     radius = prof["r_min"] + (prof["r_max"] - prof["r_min"]) * s.pow(prof["power"])
     placed = g.out(g.node("GeometryNodeSetPosition",
                           {"Geometry": hit_pts,
@@ -178,6 +252,8 @@ def build(name: str = NG_COAT, element: str = ELEM_SAND):
                            + nw2 * (radius * prof["flat"] * 0.5)}), 0)
     placed = g.store(placed, "gfx_nw", nw2, kind="FLOAT_VECTOR")
     placed = g.store(placed, "gfx_rad", radius)
+    if element == ELEM_MUD:
+        placed = _satellites(g, placed)
     rot = g.out(g.node("FunctionNodeAlignRotationToVector",
                        {"Vector": g.attr("gfx_nw", "FLOAT_VECTOR")},
                        axis="Z"), 0)
@@ -186,46 +262,36 @@ def build(name: str = NG_COAT, element: str = ELEM_SAND):
                        {"Rotation": rot, "Vector": (0.0, 0.0, -1.0)},
                        axis="Y", pivot_axis="Z"), 0)
     rad = g.attr("gfx_rad")
-    scale = g.vec(rad * (0.7 + t * 0.5),
-                  rad * (0.8 + g.random(34, 0.0, 1.0, g.index()) * prof["run"]),
-                  rad * prof["flat"])
+    level = g.switch(viewport, 3.0, 2.0) if element == ELEM_MUD else prof["ico"]
     ico = g.node("GeometryNodeMeshIcoSphere",
-                 {"Radius": 1.0, "Subdivisions": prof["ico"]})
+                 {"Radius": 1.0, "Subdivisions": level})
     shape = g.out(ico, "Mesh")
     if element == ELEM_MUD:
-        # Local +Y hangs down. Stretch a narrow tail away from a wide
-        # impact head. Keep relief small so the smear stays on the face.
-        p = g.position()
-        tail = p.y.max(0.0)
-        width = 1.12 - tail * 0.72
-        shape = g.out(g.node("GeometryNodeSetPosition",
-                             {"Geometry": shape,
-                              "Position": g.vec(p.x * width + tail * tail * 0.22,
-                                                p.y + tail * tail * 0.5,
-                                                p.z * width)}), 0)
+        # Keep a spherical parameterisation on the prototype for shaping
+        # each realised impact independently, in its own local frame.
+        shape = g.store(shape, "gfx_unit", g.position(), kind="FLOAT_VECTOR")
+        scale = g.vec(rad, rad, rad * prof["flat"])
+        placed = g.store(placed, "gfx_center", g.position(), kind="FLOAT_VECTOR")
+    else:
+        scale = g.vec(rad * (0.7 + t * 0.5),
+                      rad * (0.8 + g.random(34, 0.0, 1.0, seed) * prof["run"]),
+                      rad * prof["flat"])
     iop = g.node("GeometryNodeInstanceOnPoints",
                  {"Points": placed, "Instance": shape,
                   "Rotation": rot, "Scale": scale})
     inst = g.store(g.out(iop, 0), "gfx_rad", rad, domain="INSTANCE")
     mesh = g.out(g.node("GeometryNodeRealizeInstances", {"Geometry": inst}), 0)
     if element == ELEM_MUD:
-        # Fray the outline in the tangent plane, preserving contact depth.
-        normal = g.attr("gfx_nw", "FLOAT_VECTOR").normalize()
-        warp = g.out(g.node("ShaderNodeTexNoise",
-                            {"Vector": g.position(), "Scale": 490.0,
-                             "Detail": 2.0}), "Color") - g.vec(0.5, 0.5, 0.5)
-        tangent = warp - normal * warp.dot(normal)
+        mesh = _smears(g, mesh)
+    else:
+        lump = g.out(g.node("ShaderNodeTexNoise",
+                            {"Vector": g.position(),
+                             "Scale": 0.35 / prof["r_max"], "Detail": 2.0}), 0) - 0.5
+        nrm = g.out(b.add("GeometryNodeInputNormal"), "Normal")
         mesh = g.out(g.node("GeometryNodeSetPosition",
                             {"Geometry": mesh,
-                             "Offset": tangent * (g.attr("gfx_rad") * 1.3)}), 0)
-    lump = g.out(g.node("ShaderNodeTexNoise",
-                        {"Vector": g.position(),
-                         "Scale": 0.35 / prof["r_max"], "Detail": 2.0}), 0) - 0.5
-    nrm = g.out(b.add("GeometryNodeInputNormal"), "Normal")
-    mesh = g.out(g.node("GeometryNodeSetPosition",
-                        {"Geometry": mesh,
-                         "Offset": nrm * (lump * g.attr("gfx_rad")
-                                          * prof["rough"])}), 0)
+                             "Offset": nrm * (lump * g.attr("gfx_rad")
+                                              * prof["rough"])}), 0)
     mesh = g.out(g.node("GeometryNodeSetShadeSmooth", {0: mesh}), 0)
     mesh = g.store(mesh, ATTR_DIST, 1.0)
     mesh = g.store(mesh, ATTR_GEO, 1.0)

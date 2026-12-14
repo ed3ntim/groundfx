@@ -103,7 +103,8 @@ def build(tree, ctrl) -> None:
     rim = _noise(g, P, 900.0, 2.0)
     grit = g.math("MULTIPLY", g.out(vor, "Color").x.gt(0.955),
                   ((1.0 - vd * vd) * 2.0 - 0.6 + rim * 0.6).clamp(0.0, 1.0))
-    grit = grit * (1.0 - comp)
+    smear = _attr(g, "gfx_film").clamp(0.0, 1.0)
+    grit = grit * (1.0 - comp) * (1.0 - smear)
     is_grit = grit.gt(0.05)
     col = g.mix(col, g.vec(0.19, 0.16, 0.125) * (0.6 + soaked * -0.25 + 0.4), is_grit)
 
@@ -126,21 +127,31 @@ def build(tree, ctrl) -> None:
     roughness = g.mix(roughness, 0.5, is_grit).clamp(0.05, 1.0)
 
     # ---- normal -----------------------------------------------------------------------
+    # Larger blots can hold coarse sediment, while satellite droplets
+    # keep a smoother water film. Stable IDs prevent flicker in animation.
+    seed = _attr(g, "gfx_seed")
+    grain = g.math("FRACT", seed * 0.618034)
+    size = sfn.smoothstep(_attr(g, "gfx_rad") / 0.003)
+    solids = (grain * 0.68 + size * 0.32).clamp(0.0, 1.0)
+    skin = g.mix(1.0, 0.015 + solids * 0.12, smear)
+    coat_rough = g.mix(coat_rough, 0.055 + solids * 0.18, smear)
+    col = col * (1.0 + smear * ((fine - 0.5) * 0.45 + (solids - 0.5) * 0.46))
+    film = film * (1.0 - smear * solids * 0.32)
     bump = g.node("ShaderNodeBump",
                   {"Strength": 0.9 * (1.0 - comp * 0.5),
-                   "Distance": 0.006 * detail, "Height": height})
+                   "Distance": 0.006 * detail * skin, "Height": height})
     bump_c = g.node("ShaderNodeBump",
                     {"Strength": 0.8, "Distance": 0.0012, "Height": crack * -1.0,
                      "Normal": g.out(bump, "Normal")})
     bump_g = g.node("ShaderNodeBump",
-                    {"Strength": 0.45, "Distance": 0.0005,
+                    {"Strength": 0.45, "Distance": 0.0005 * skin,
                      "Height": grit + fine * 0.35 * detail,
                      "Normal": g.out(bump_c, "Normal")})
     # The film follows the crumbs (it is thin), only the finest grit is
     # levelled. Thousands of tiny wet facets: that is the sparkle of wet soil.
     coat_bump = g.node("ShaderNodeBump",
                        {"Strength": 0.8 * (1.0 - comp * 0.5),
-                        "Distance": 0.006 * detail,
+                        "Distance": 0.006 * detail * skin,
                         "Height": lumps * 0.45 + folds * 0.3 + crumb * 0.25})
 
     bsdf = g.node("ShaderNodeBsdfPrincipled",
@@ -152,7 +163,7 @@ def build(tree, ctrl) -> None:
                    "Coat Normal": g.out(coat_bump, "Normal")})
     disp = g.node("ShaderNodeDisplacement",
                   {"Height": height - 0.5 + grit * 0.12, "Midlevel": 0.0,
-                   "Scale": 0.004 * (1.0 - comp * 0.6)})
+                   "Scale": 0.004 * (1.0 - comp * 0.6) * (1.0 - smear * 0.975)})
     out = g.node("ShaderNodeOutputMaterial",
                  {"Surface": g.out(bsdf, 0), "Displacement": g.out(disp, 0)})
     out.target = "ALL"

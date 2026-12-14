@@ -227,7 +227,7 @@ def _lumps(g, surface, density, material, *, seed, r_min, r_max, power,
                         {"Geometry": mesh, "Material": material}), 0)
 
 
-def _grains(g, surface, density, material, *, seed, r_min, r_max):
+def snow_grains(g, surface, density, material, *, seed, r_min, r_max):
     """Loose single grains on ``surface``: instances of one small faceted
     crystal, never realised (tens of thousands cost Cycles next to nothing
     as instances).
@@ -596,7 +596,7 @@ def build(name: str = NG_SURFACE, element: str = ELEM_SAND):
         loose = (g.attr(_ATTR_LOOSE) * g.attr(ATTR_GEO).gt(0.5)
                  * (I(IN_CRUMBS) * (_SNOW_GRAINS / 9000.0)))
         loose = g.switch(viewport, loose, 0.0)
-        g.feed(out, 0, _grains(g, surface, loose, I(IN_MATERIAL), seed=90,
+        g.feed(out, 0, snow_grains(g, surface, loose, I(IN_MATERIAL), seed=90,
                                r_min=0.0003, r_max=0.0018))
     g.feed(out, 0, g.out(comps, "Point Cloud"))
     if blobs is not None:

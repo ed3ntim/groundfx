@@ -27,8 +27,18 @@ renders in Cycles.
 
 The cover follows the highest surface visible from above, even with playback
 stopped. Deep snow softens the relief. The grid fits the collection bounds.
-Thin curved edges can show stepping. Overhangs do not get a second layer
+The rim is smoothed and resampled against the target. Very thin features
+smaller than a cell can disappear. Overhangs do not get a second layer
 underneath. Use a Snow domain for tracks and displaced snow.
+
+## Updating close-up scenes
+
+For an older cover, select the cover object and click **Update Snow Cover**
+in the GroundFX sidebar. This keeps the target collection, snow depth,
+resolution and material. Edge crystals are visible in renders. For a mud
+domain, free any bake and click the refresh icon next to **Cling To Colliders**.
+Start playback from the first frame. Existing materials are kept, so create
+a new mud domain to see the revised wet film shading.
 
 ## Material response in 0.9
 

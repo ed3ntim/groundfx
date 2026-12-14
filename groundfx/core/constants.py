@@ -42,7 +42,8 @@ ADDON_NAME = "GroundFX"
 # v36: wave layer on standing water (Water Level, Waves inputs).
 # v37: torn mud strings in the spray stage.
 # v50: depth-dependent packing and transient mobility.
-NODEGROUP_VERSION = 50
+# v51: perimeter smoothing and stable mud deposits.
+NODEGROUP_VERSION = 51
 
 # --- UI ---------------------------------------------------------------------
 PANEL_CATEGORY = "GroundFX"     # N-panel tab label
