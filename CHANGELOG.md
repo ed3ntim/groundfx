@@ -5,6 +5,15 @@ All notable changes to GroundFX. Versions follow
 `v<version>` and a ZIP on the
 [releases page](https://github.com/ed3ntim/groundfx/releases).
 
+## 0.10.0 - 2026-12-14
+
+### Snow Cover
+
+- Add a procedural snow blanket on the active child collection.
+- Adjust depth and resolution in the sidebar or modifier. Moving the targets
+  updates the cover without playing the animation.
+- Higher depths gradually bury the shapes below a continuous layer.
+
 ## 0.9.0 - 2026-12-14
 
 ### Material response

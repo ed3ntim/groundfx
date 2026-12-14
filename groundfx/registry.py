@@ -14,6 +14,7 @@ from __future__ import annotations
 from .data import prefs
 from .data import properties
 from .ops import op_add
+from .ops import op_snow_cover
 from .ops import op_collider
 from .ops import op_freeze
 from .ops import op_bake
@@ -30,6 +31,7 @@ _MODULES = (
     prefs,
     properties,
     op_add,
+    op_snow_cover,
     op_collider,
     op_freeze,
     op_bake,

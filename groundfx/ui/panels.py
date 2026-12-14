@@ -33,6 +33,17 @@ class GFX_PT_main(bpy.types.Panel):
                               text=ELEMENT_LABELS[elem])
             op.element = elem
 
+        layout.operator(f"{OP_PREFIX}.snow_cover", icon="MOD_PARTICLES")
+        obj = context.active_object
+        md = obj.modifiers.get("Snow Cover") if obj else None
+        if md and md.type == "NODES" and md.node_group and md.node_group.name == "GFX_SnowCover":
+            from ..utils.compat import iter_input_sockets
+            box = layout.box()
+            for item in iter_input_sockets(md.node_group):
+                if item.name in {"Targets", "Snow Depth", "Resolution"}:
+                    socket = getattr(md.properties.inputs, item.identifier, None)
+                    if socket and hasattr(socket, "value"):
+                        box.prop(socket, "value", text=item.name)
         layout.operator(f"{OP_PREFIX}.add_sandbox", icon="PLAY")
 
         layout.separator()

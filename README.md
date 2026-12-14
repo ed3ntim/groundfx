@@ -16,6 +16,20 @@ renders in Cycles.
 | ![Snow: trench and bow wave behind a box](docs/g4_snow_hero_f045.png) | ![Mud: squeezed lobes, clots on the object, a puddle in the track](docs/g3_mud_hero.png) |
 | ![Sand: a ball hits the ground and throws a crown of sand](docs/g4_sand_impact_f012.png) | ![Snow: powder cloud raised by a moving object](docs/g4_snow_powder_f016.png) |
 
+## Snow Cover
+
+1. Put the meshes and a ground plane into a child collection. Make that
+   collection active in the Outliner.
+2. In the 3D View sidebar, choose **GroundFX > Snow Cover**.
+3. Select the new cover to change **Targets**, **Snow Depth** and
+   **Resolution** in the sidebar or modifier. Start at 192 for layout.
+   Try 384 to 768 for close views. Keep the cover outside its targets.
+
+The cover follows the highest surface visible from above, even with playback
+stopped. Deep snow softens the relief. The grid fits the collection bounds.
+Thin curved edges can show stepping. Overhangs do not get a second layer
+underneath. Use a Snow domain for tracks and displaced snow.
+
 ## Material response in 0.9
 
 Drag a collider across a fresh domain, then lift it and keep playing.
