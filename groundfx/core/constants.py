@@ -43,7 +43,9 @@ ADDON_NAME = "GroundFX"
 # v37: torn mud strings in the spray stage.
 # v50: depth-dependent packing and transient mobility.
 # v51: perimeter smoothing and stable mud deposits.
-NODEGROUP_VERSION = 51
+# v52: runoff history and granular snow mantle.
+# v53: shared air velocity and sheltered snow accumulation.
+NODEGROUP_VERSION = 53
 
 # --- UI ---------------------------------------------------------------------
 PANEL_CATEGORY = "GroundFX"     # N-panel tab label

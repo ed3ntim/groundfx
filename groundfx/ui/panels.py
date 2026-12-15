@@ -44,7 +44,8 @@ class GFX_PT_main(bpy.types.Panel):
             if not is_current(md.node_group):
                 box.operator(f"{OP_PREFIX}.refresh_cover", icon="FILE_REFRESH")
             for item in iter_input_sockets(md.node_group):
-                if item.name in {"Targets", "Snow Depth", "Resolution"}:
+                if item.name in {"Targets", "Snow Depth", "Resolution",
+                                 "Wind Speed", "Wind Direction"}:
                     socket = getattr(md.properties.inputs, item.identifier, None)
                     if socket and hasattr(socket, "value"):
                         box.prop(socket, "value", text=item.name)
@@ -235,7 +236,6 @@ class GFX_PT_look(bpy.types.Panel):
             else:
                 sub.prop(st, "ripple_height")
                 sub.prop(st, "ripple_length")
-                sub.prop(st, "wind_direction")
                 sub.prop(st, "clod_height")
                 sub.prop(st, "drying", slider=True)
             sub.prop(st, "pebbles")
@@ -243,6 +243,10 @@ class GFX_PT_look(bpy.types.Panel):
 
         from ..ops.op_spray import SPRAY_ELEMENTS
         if st.element in SPRAY_ELEMENTS:
+            box = layout.box()
+            box.label(text="Wind")
+            box.prop(st, "wind_speed", text="Speed (m/s)")
+            box.prop(st, "wind_direction", text="Direction")
             box = layout.box()
             box.prop(st, "spray", slider=True)
             sub = box.column()

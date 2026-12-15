@@ -23,14 +23,14 @@ from ..constants import ATTR_COMP, ATTR_DIST
 from ..surface_fn import smoothstep as sfnstep
 
 GRAIN_SIZE = 0.0008
-GLINT_SIZE = 0.0022   # metres, cell of one glinting crystal
+GLINT_SIZE = 0.00145   # metres, cell of one glinting crystal
 GLINT_PLATE = 0.4     # radius of the plate in its cell (cell units)
-GLINT_SHARE = 0.5     # share of cells that hold a plate
+GLINT_SHARE = 0.14     # share of cells that hold a plate
 GLINT_UP = 0.6        # pull of the facet normal toward the surface normal
 GLINT_EYE = 0.6       # pull toward the eye (makes up for too few crystals)
 GLINT_SPREAD = 0.55   # random tilt of the facets
 GLINT_ROUGH = 0.2
-GLINT_GAIN = 0.5    # flash strength: ice Fresnel plus internal reflection
+GLINT_GAIN = 0.18    # flash strength: ice Fresnel plus internal reflection
 
 
 def build(tree, ctrl, *, grain_size=GRAIN_SIZE) -> None:
@@ -88,15 +88,15 @@ def build(tree, ctrl, *, grain_size=GRAIN_SIZE) -> None:
     macro = g.out(g.node("ShaderNodeTexNoise",
                          {"Vector": P, "Scale": 2.0, "Detail": 2.0}), 0)
 
-    albedo = g.vec(0.93, 0.95, 0.98) * base
+    albedo = g.vec(0.855, 0.917, 0.99) * base
     packed_tint = g.vec(0.80, 0.86, 0.95)
     col = g.mix(albedo, albedo * packed_tint, comp * 0.8)
     # pores between grains sit in (blue) shadow: the granular read up close
     cavity = 0.62 + 0.38 * (dome * (1.0 - comp * 0.6) + comp * 0.6).min(1.0)
     # gaps between the crumbs of broken snow: in blue shadow
     pore = (1.0 - sfnstep((crumb - 0.15) / 0.45)) * broken
-    col = col * (0.96 + meso * 0.06) * cavity * (1.0 - wet * 0.25)
-    col = g.mix(col, col * g.vec(0.72, 0.80, 0.93), pore * 0.7)
+    col = col * (0.87 + meso * 0.20) * cavity * (1.0 - wet * 0.25)
+    col = g.mix(col, col * g.vec(0.59, 0.74, 0.91), pore * 0.7)
 
     roughness = rough * (0.85 + macro * 0.3)
     roughness = g.mix(roughness, rough * 0.42, glaze * 0.75)

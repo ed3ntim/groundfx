@@ -168,6 +168,15 @@ def test_mud_spatters_higher_than_sand():
                 mesh.attributes[name].data.foreach_get("value", result)
                 return result
 
+            wet = values("gfx_wetline")
+            body = values("gfx_body")
+            age = values("gfx_age")
+            harness.check("mud separates contact patches from high spatter",
+                          wet.min() == 0 and wet.max() > 0.9)
+            harness.check("mud has feathered rims and dense cores",
+                          body.min() < 0.1 and body.max() > 0.9)
+            harness.check("runoff ages in seconds after impact",
+                          age.max() > 0 and age.min() >= 0 and age.max() <= 2)
             part = values("gfx_part")
             seed = values("gfx_seed")
             radius = values("gfx_rad")

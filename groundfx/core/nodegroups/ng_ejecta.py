@@ -116,7 +116,12 @@ def step(g, geo, parcels, inp, dt):
     flying = land.lt(0.5)
 
     vg = v + g.vec(0.0, 0.0, dt * -GRAVITY)
-    v2 = vg * (1.0 / (1.0 + g.attr(ATTR_E_DRAG) * vg.length() * dt))
+    # Drag opposes air-relative motion. Keep the existing parcel drag
+    # (size and material) and integrate in the moving frame of the air.
+    air = inp["wind"]
+    relative = vg - air
+    decay = 1.0 / (1.0 + g.attr(ATTR_E_DRAG) * relative.length() * dt)
+    v2 = air + relative * decay
     p2 = p + v2 * dt
 
     idx, inside = grid_index(g, p2, n, cell)

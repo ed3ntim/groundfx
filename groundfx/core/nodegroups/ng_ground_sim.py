@@ -50,6 +50,7 @@ from ..constants import (
     ATTR_FLOW, ATTR_CARVE, ATTR_COV, ATTR_ZHI, ATTR_TOP, ATTR_DIST, ATTR_DAMP,
     ATTR_LO, DEFAULT_MATERIAL_HEIGHT,
 )
+from . import ng_wind
 from . import ng_ejecta as ejecta
 
 # Group input socket names (also used by the property/socket mapping).
@@ -164,6 +165,7 @@ def _interface(b):
     b.input(IN_WAVES, "NodeSocketFloat", default=0.0, min=0.0, max=2.0,
             description="How much water a collider below the water table "
                         "pushes into waves (0 = no wave layer)")
+    ng_wind.interface(b)
     b.output(OUT_GEOMETRY, "NodeSocketGeometry")
 
 
@@ -506,6 +508,7 @@ def build(name: str = NG_GROUND_SIM):
         "iters": I(IN_RELAX_ITERS), "bow": I(IN_BOW_WAVE),
         "stick": I(IN_STICKINESS), "creep": I(IN_CREEP),
         "height": I(IN_MATERIAL_HEIGHT), "water": I(IN_WATER_LEVEL),
+        "wind": ng_wind.velocity(g, I),
         "waves": I(IN_WAVES), "lift": I(IN_SPRAY_LIFT), "drag": I(IN_SPRAY_DRAG),
     }
 

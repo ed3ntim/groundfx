@@ -152,14 +152,17 @@ def _surround(g, size, height, viewport):
     k = (size / _RING_CELL).round().clamp(16.0, 256.0)
     k = g.switch(viewport, k, (k * 0.25).round().max(8.0))
     ring_cell = size / k
-    ring = _grid(g, size * 3.0, k * 3.0 + 1.0, height)
+    # Keep the spacing but tuck four extra rows below the distant
+    # terrain so render displacement cannot open a slit at grazing angles.
+    ring = _grid(g, size * 3.0 + ring_cell * 8.0, k * 3.0 + 9.0, height)
     ring = _cut_hole(g, ring, size * 0.5 - ring_cell)
     p = g.position()
     edge = p.x.abs().max(p.y.abs())              # size/2 on the domain border
     ring = g.store(ring, ATTR_GEO,
                    sfn.smoothstep((1.45 - edge / size) / 0.35))
-    ring = g.store(ring, _ATTR_SINK,
-                   edge.lt(size * 0.5 - ring_cell * 0.5) * _UNDER_SINK)
+    inner = edge.lt(size * 0.5 - ring_cell * 0.5) * _UNDER_SINK
+    outer = ((edge - size * 1.5) / (ring_cell * 4.0)).clamp(0.0, 1.0)
+    ring = g.store(ring, _ATTR_SINK, inner + outer * 0.004)
 
     far_size = size * 3.0 * _FAR_CELLS
     far = _grid(g, far_size, _FAR_CELLS + 1, height)
@@ -481,7 +484,7 @@ def build(name: str = NG_SURFACE, element: str = ELEM_SAND):
         # A mud flat is never level: hollows hold water. Where an object
         # went through, the squeezed mud bulges into rounded lobes; packed
         # tracks stay smooth.
-        und = sfn.mud_undulation(g, p2) * I(IN_UNDULATION)
+        und = sfn.mud_undulation(g, p2) * I(IN_UNDULATION) * geo_w
         pock = sfn.mud_pocks(g, p2) * (0.0006 * (1.0 - comp)) * geo_w
         # churned ground everywhere, calmer where it was packed flat and a
         # little calmer in the hollows, where water has slumped the clods
@@ -498,7 +501,7 @@ def build(name: str = NG_SURFACE, element: str = ELEM_SAND):
         # Wind-packed snow lies in broad, soft drifts with only a faint,
         # long ripple on top. Where an object went through, the slab breaks
         # into rounded lumps; packed tracks are smooth.
-        geo = lift(geo, sfn.mud_undulation(g, p2) * I(IN_UNDULATION))
+        geo = lift(geo, sfn.mud_undulation(g, p2) * I(IN_UNDULATION) * geo_w)
         rip = sfn.ripple_height(g, p2, I(IN_RIPPLE_LENGTH) * 2.5, I(IN_WIND))
         w_rip = sfn.smoothstep(1.0 - dist * 1.6) * (1.0 - comp) * geo_w
         geo = lift(geo, rip * w_rip * (I(IN_RIPPLE_HEIGHT) * 0.2), w_rip.gt(0.0))

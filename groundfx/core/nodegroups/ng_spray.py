@@ -39,7 +39,7 @@ from ..constants import (
     ATTR_E_DRAG, ATTR_DIST, ATTR_COMP, ATTR_SHORE,
 )
 from .ng_ejecta import GRAVITY
-from . import ng_dust
+from . import ng_dust, ng_wind
 
 IN_GEOMETRY = "Geometry"
 IN_GRAIN = "Grain Size"
@@ -100,6 +100,7 @@ def _interface(b):
         b.input(IN_POWDER, "NodeSocketFloat", default=0.0, min=0.0, max=4.0,
                 description="Cloud whirled up by the moving object itself "
                             "(powder snow), scaled by Dust")
+    ng_wind.interface(b)
     b.output(OUT_GEOMETRY, "NodeSocketGeometry")
 
 
@@ -375,7 +376,7 @@ def build(name: str = NG_SPRAY):
     if ng_dust.supported():
         haze = ng_dust.build(g, b, parcels, I(IN_FRAME_TIME), I(IN_DUST),
                              I(IN_DUST_MATERIAL), ground=ground,
-                             powder=I(IN_POWDER))
+                             powder=I(IN_POWDER), wind=ng_wind.velocity(g, I))
         sw = g.node("GeometryNodeSwitch",
                     {"Switch": I(IN_DUST).gt(0.0), "True": haze},
                     input_type="GEOMETRY")

@@ -315,10 +315,14 @@ class GroundFXObjectSettings(bpy.types.PropertyGroup):
         subtype="DISTANCE", update=_sync_surface,
         description="Distance from crest to crest")
 
+    wind_speed: bpy.props.FloatProperty(
+        name="Wind Speed", default=0.0, min=0.0, max=40.0, soft_max=12.0,
+        update=_sync_spray, description="Air speed in m/s acting on airborne material")
+
     wind_direction: bpy.props.FloatProperty(
         name="Wind Direction", default=matb.WIND_ANGLE, subtype="ANGLE",
         update=_sync_surface,
-        description="Direction the wind blows; ripple crests run across it")
+        description="Wind blows towards local +X at zero and +Y at 90 degrees")
 
     clod_height: bpy.props.FloatProperty(
         name="Clod Height", default=0.004, min=0.0, max=0.05,

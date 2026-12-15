@@ -115,7 +115,7 @@ def _powder(g, ground, powder, frame_time):
 
 
 def build(g, b, parcels, frame_time, amount, material, ground=None,
-          powder=None):
+          powder=None, *, wind):
     """Return the dust volume for the parcels of the spray stage.
 
     With ``ground`` and ``powder`` the moving object itself raises a cloud
@@ -127,7 +127,8 @@ def build(g, b, parcels, frame_time, amount, material, ground=None,
 
     # ---- drift ----------------------------------------------------------------
     pos = g.position()
-    v = g.attr("gfx_d_v", "FLOAT_VECTOR") * (1.0 / (1.0 + dt * _STOP))
+    relative = g.attr("gfx_d_v", "FLOAT_VECTOR") - wind
+    v = wind + relative * (1.0 / (1.0 + dt * _STOP))
     noise = g.node("ShaderNodeTexNoise",
                    {"Vector": pos * 5.0 + g.vec(0.0, 0.0, seconds * 0.35),
                     "Scale": 1.0, "Detail": 1.0})

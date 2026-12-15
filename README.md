@@ -16,6 +16,24 @@ renders in Cycles.
 | ![Snow: trench and bow wave behind a box](docs/g4_snow_hero_f045.png) | ![Mud: squeezed lobes, clots on the object, a puddle in the track](docs/g3_mud_hero.png) |
 | ![Sand: a ball hits the ground and throws a crown of sand](docs/g4_sand_impact_f012.png) | ![Snow: powder cloud raised by a moving object](docs/g4_snow_powder_f016.png) |
 
+## Wind
+
+In the GroundFX sidebar, set **Wind > Speed (m/s)** and **Direction** on a
+domain. Positive speed blows towards local +X at 0 degrees and +Y at 90.
+The direction also aligns surface ripples where available. A new domain
+starts in still air. Try 3 m/s across a moving object with **Spray** enabled.
+
+- Wind acts on material already in flight and on the optional dust or
+  powder cloud. Light snow follows the air faster than dense mud.
+- A stationary bed does not emit particles just because wind is enabled.
+  Free old bakes and play from frame one after changing the solver.
+- **Snow Cover** has independent **Wind Speed** (m/s) and **Wind Direction**
+  controls. It updates immediately. Try 6 to 9 m/s behind a post.
+  This estimates accumulation in the lee of obstacles without a time
+  simulation or a fixed total snow volume.
+- For scenes saved before 0.12, repair the domain nodes or use
+  **Update Snow Cover** to load the new inputs.
+
 ## Snow Cover
 
 1. Put the meshes and a ground plane into a child collection. Make that
@@ -38,7 +56,19 @@ in the GroundFX sidebar. This keeps the target collection, snow depth,
 resolution and material. Edge crystals are visible in renders. For a mud
 domain, free any bake and click the refresh icon next to **Cling To Colliders**.
 Start playback from the first frame. Existing materials are kept, so create
-a new mud domain to see the revised wet film shading.
+a new mud domain or cover to see the revised shaders.
+
+### Close-up behaviour in 0.12
+
+Mud records the wettest contact and elapsed seconds since each hit on a
+rigid collider. Marks extend along projected gravity, with most of the
+change in the first second. The coating approximates drainage. It does
+not transport liquid between marks or shed drops.
+
+Snow Cover samples four neighbours within one third of the requested
+depth (up to 18 mm). When this distance spans a grid cell, a narrow ledge can lose its cover if fewer than two
+neighbours have a similar height. The render adds clustered ice grains.
+Use a smaller depth on fine structures.
 
 ## Material response in 0.9
 

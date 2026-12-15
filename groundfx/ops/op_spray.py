@@ -91,8 +91,15 @@ def _move_to_end_of_stack(obj, md) -> None:
 def push_spray_inputs(obj, *, tag=True) -> bool:
     st = obj.groundfx
     prof = profile(st.element)
+    from ..core.nodegroups import ng_wind
+
+    def push_wind(modifier):
+        modifier_io.set_input(modifier, ng_wind.SPEED, st.wind_speed, tag=False)
+        modifier_io.set_input(modifier, ng_wind.ANGLE, st.wind_direction, tag=False)
+
     solver = obj.modifiers.get(MODIFIER_NAME)
     if solver is not None and solver.node_group is not None:
+        push_wind(solver)
         amount = st.spray if st.element in SPRAY_ELEMENTS else 0.0
         modifier_io.set_input(solver, gsim.IN_SPRAY, amount, tag=False)
         modifier_io.set_input(solver, gsim.IN_SPRAY_DRAG, prof.drag, tag=False)
@@ -107,6 +114,7 @@ def push_spray_inputs(obj, *, tag=True) -> bool:
     scene = bpy.context.scene
     fps = scene.render.fps / scene.render.fps_base if scene else 24.0
     set_ = modifier_io.set_input
+    push_wind(md)
     set_(md, nspray.IN_GRAIN, st.spray_grain, tag=False)
     set_(md, nspray.IN_DETAIL, st.spray_detail, tag=False)
     set_(md, nspray.IN_SPREAD, prof.spread, tag=False)

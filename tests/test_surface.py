@@ -209,6 +209,10 @@ def test_surround_adds_geometry_with_material():
     domain.groundfx.surround = True
     bpy.context.view_layer.update()
     co = _positions(domain)
+    edge = np.max(np.abs(co[:, :2]), axis=1)
+    overlap = co[(edge > 1.501) & (edge < 1.65) & (np.abs(co[:, 1]) < 0.5)]
+    harness.check("outer ring overlaps below far terrain",
+                  len(overlap) > 10 and overlap[:, 2].min() < domain.groundfx.material_height - 0.003)
     harness.check("surround adds vertices",
                   len(co) > expected_vertex_count(domain))
     harness.check("surround reaches far beyond the domain",

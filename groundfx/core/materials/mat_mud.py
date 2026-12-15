@@ -133,10 +133,10 @@ def build(tree, ctrl) -> None:
     grain = g.math("FRACT", seed * 0.618034)
     size = sfn.smoothstep(_attr(g, "gfx_rad") / 0.003)
     solids = (grain * 0.68 + size * 0.32).clamp(0.0, 1.0)
-    skin = g.mix(1.0, 0.015 + solids * 0.12, smear)
-    coat_rough = g.mix(coat_rough, 0.055 + solids * 0.18, smear)
+    skin = g.mix(1.0, 0.11 + solids * 0.31, smear)
+    coat_rough = g.mix(coat_rough, 0.035 + solids * 0.08, smear)
     col = col * (1.0 + smear * ((fine - 0.5) * 0.45 + (solids - 0.5) * 0.46))
-    film = film * (1.0 - smear * solids * 0.32)
+    film = g.mix(film, 0.96 - solids * 0.19, smear)
     bump = g.node("ShaderNodeBump",
                   {"Strength": 0.9 * (1.0 - comp * 0.5),
                    "Distance": 0.006 * detail * skin, "Height": height})
@@ -154,8 +154,18 @@ def build(tree, ctrl) -> None:
                         "Distance": 0.006 * detail * skin,
                         "Height": lumps * 0.45 + folds * 0.3 + crumb * 0.25})
 
+    # Water spreads beyond the pigment. Feather the thin outer wash,
+    # keeping concentrated deposits opaque and the terrain untouched.
+    body = _attr(g, "gfx_body")
+    wetline = _attr(g, "gfx_wetline")
+    pigment = sfn.smoothstep((body + (fine - 0.5) * 1.34 - 0.18) / 0.43)
+    opacity = pigment * (0.73 + solids * 0.51 + wetline * 0.34)
+    shadow = g.out(b.add("ShaderNodeLightPath"), "Is Shadow Ray")
+    opacity = opacity * (1.0 - shadow * 0.55)
+    alpha = g.mix(1.0, opacity.clamp(0.0, 1.0), smear)
+    col = col * (1.0 + smear * (0.52 * (1.0 - pigment) - solids * 0.08))
     bsdf = g.node("ShaderNodeBsdfPrincipled",
-                  {"Base Color": col, "Roughness": roughness, "IOR": 1.5,
+                  {"Base Color": col, "Alpha": alpha, "Roughness": roughness, "IOR": 1.5,
                    "Specular IOR Level": 0.4,
                    "Normal": g.out(bump_g, "Normal"),
                    "Coat Weight": film, "Coat Roughness": coat_rough,
@@ -163,7 +173,7 @@ def build(tree, ctrl) -> None:
                    "Coat Normal": g.out(coat_bump, "Normal")})
     disp = g.node("ShaderNodeDisplacement",
                   {"Height": height - 0.5 + grit * 0.12, "Midlevel": 0.0,
-                   "Scale": 0.004 * (1.0 - comp * 0.6) * (1.0 - smear * 0.975)})
+                   "Scale": 0.004 * (1.0 - comp * 0.6) * (1.0 - smear)})
     out = g.node("ShaderNodeOutputMaterial",
                  {"Surface": g.out(bsdf, 0), "Displacement": g.out(disp, 0)})
     out.target = "ALL"

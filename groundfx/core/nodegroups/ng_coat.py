@@ -62,7 +62,7 @@ PROFILES = {
                     rough=1.2, density=2000000.0, splash=0.04, cling=0.6,
                     damp=0.15, shore=0.0, run=1.0),
     # mud blots run down the face: longer than wide, ragged, mostly small
-    ELEM_MUD: dict(r_min=0.0006, r_max=0.0045, power=4.0, flat=0.075, ico=3,
+    ELEM_MUD: dict(r_min=0.00028, r_max=0.0042, power=5.0, flat=0.075, ico=3,
                    rough=0.24, density=220000.0, splash=0.09, cling=0.85,
                    damp=1.0, shore=0.7, run=2.6),
 }
@@ -93,11 +93,17 @@ def _interface(b, prof):
     b.output(OUT_GEOMETRY, "NodeSocketGeometry")
 
 
+def _silt(g):
+    return g.attr("gfx_wetline").pow(2.0) * 0.00155
+
+
 def _satellites(g, points):
     """Split larger impacts into a main blot, lobes and fine spatter."""
     seed = g.attr("gfx_seed")
     radius = g.attr("gfx_rad")
-    amount = 1.0 + radius.gt(0.0014) * g.random(41, 1.0, 5.0, seed).floor()
+    # Silt broadens a film but must not generate secondary impacts.
+    impact = radius - _silt(g)
+    amount = 1.0 + impact.gt(0.0014) * g.random(41, 2.0, 6.0, seed).floor()
     dup = g.node("GeometryNodeDuplicateElements", {"Geometry": points, "Amount": amount},
                  domain="POINT")
     part = g.out(dup, "Duplicate Index")
@@ -108,8 +114,8 @@ def _satellites(g, points):
     normal = g.attr("gfx_nw", "FLOAT_VECTOR")
     v = g.vec(*(g.random(k, -1.0, 1.0, key) for k in (42, 43, 44)))
     tangent = (v - normal * v.dot(normal)).normalize()
-    spread = g.random(45, 0.7, 2.7, key)
-    ratio = g.switch(small, 1.0, g.random(46, 0.13, 0.62, key) / spread.max(1.0))
+    spread = g.random(45, 0.78, 3.6, key)
+    ratio = g.switch(small, 1.0, g.random(46, 0.09, 0.48, key) / spread.max(1.0))
     offset = tangent * (small * spread * radius) - normal * (radius * 0.0375 * (1.0 - ratio))
     pts = g.out(g.node("GeometryNodeSetPosition", {"Geometry": pts, "Offset": offset}))
     pts = g.store(pts, "gfx_rad", radius * ratio)
@@ -127,6 +133,11 @@ def _smears(g, mesh):
     flat = delta - normal * delta.dot(normal)
     # Large impacts can run, while small satellites bead or fan out.
     run = g.random(51, 0.0, 1.0, seed).pow(1.7) * (rad / 0.002).min(1.0)
+    # Visually arrest flow as the water drains. Gravity has no
+    # tangential component on horizontal surfaces.
+    age = g.attr("gfx_age")
+    wet = g.attr("gfx_wetline")
+    run = run * (0.18 + 0.82 * age / (age + 0.24)) * (1.0 - normal.z.abs())
     angle = g.random(52, -2.9, 2.9, seed) * (1.0 - run * 0.92)
     noise = g.out(g.node("ShaderNodeTexNoise",
                          {"Vector": g.vec(unit.x, unit.y, 0.0) * 1.6 + g.vec(seed.fmod(217.0), 0.0, 0.0),
@@ -151,14 +162,19 @@ def _smears(g, mesh):
     fall = (down - normal * down.dot(normal)).normalize()
     along = axis.dot(fall)
     tail = (along / rad.max(1e-6)).max(0.0)
-    outline = axis * (width * (1.0 - tail * run * 0.48))
-    outline = outline + fall * (rad * run * (tail * tail * 2.65 - 0.18))
+    outline = axis * (width * (1.0 - tail * run * 0.68))
+    outline = outline + fall * (rad * run * (tail * tail * 4.8 + tail * 0.65))
+    # Spread the liquid fraction farther than the sediment core.
+    halo = 1.0 - unit.z.abs()
+    spread = 1.0 + halo * (0.42 + wet * 0.61) + wet * 0.32
+    outline = outline * spread + fall * (rad * wet * 0.65)
     # Thin sheet at the outside, pooled bead below a run. Keep both
     # sides of the mesh in contact with the collider.
     rim = (1.0 - unit.z.abs()).pow(2.0)
     pool = (tail * run).pow(2.0)
     relief = delta.dot(normal) * (0.78 + noise * 0.42 + pool * 0.85)
-    relief = relief - rad * (0.031 * rim)
+    relief = relief * (1.0 + 0.65 * unit.z.abs()) * (1.0 - halo * 0.18) - rad * (0.033 * rim)
+    mesh = g.store(mesh, "gfx_body", unit.z.abs())
     mesh = g.out(g.node("GeometryNodeSetPosition",
                         {"Geometry": mesh, "Position": center + outline + normal * relief}))
     return g.store(mesh, "gfx_film", 1.0)
@@ -229,6 +245,19 @@ def build(name: str = NG_COAT, element: str = ELEM_SAND):
     splashed = g.math("MULTIPLY", moved, above.lt(I(IN_SPLASH) * r * r * r))
     keeps = g.attr("gfx_r2").lt(I(IN_CLING))
     got = g.math("MULTIPLY", g.math("MULTIPLY", buried.max(splashed), hit), keeps)
+    if element == ELEM_MUD:
+        # Fine spray from the meniscus fills in the gaps below large
+        # splashes, with reach independent of their random height.
+        mist = above.lt(I(IN_SPLASH) * 0.29 * g.random(72, 0.0, 1.0, ident))
+        got = got.max(mist * moved * hit * keeps)
+        # A wet contact band picks up a continuous layer of fine silt.
+        got = got.max(above.lt(I(IN_SPLASH) * 0.15) * moved * hit * keeps)
+        # Remember the highest wetting front even after the ground recedes.
+        wet = (1.0 - above / 0.032).clamp(0.0, 1.0) * hit * keeps
+        geo = g.store(geo, "gfx_wetline", g.attr("gfx_wetline").max(wet))
+        dt = g.out(sim.input, "Delta Time")
+        age = g.attr("gfx_age") + dt * g.attr("gfx_stuck")
+        geo = g.store(geo, "gfx_age", age.clamp(0.0, 2.0))
     geo, caps = g.capture(geo, [got, pw])
     geo = g.store(geo, "gfx_stuck", g.attr("gfx_stuck").max(caps[0]))
     geo = g.store(geo, "gfx_pw", caps[1], kind="FLOAT_VECTOR")
@@ -246,6 +275,8 @@ def build(name: str = NG_COAT, element: str = ELEM_SAND):
     seed = g.attr("gfx_seed") if element == ELEM_MUD else g.index()
     s = g.random(33, 0.0, 1.0, seed)
     radius = prof["r_min"] + (prof["r_max"] - prof["r_min"]) * s.pow(prof["power"])
+    if element == ELEM_MUD:
+        radius = radius + _silt(g)
     placed = g.out(g.node("GeometryNodeSetPosition",
                           {"Geometry": hit_pts,
                            "Position": to_world(g.position())

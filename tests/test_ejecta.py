@@ -47,7 +47,7 @@ def _state(obj):
             float(co.reshape(-1, 3)[:, 2].max()))
 
 
-def _run(speed, spray, frames=40, size=6.0, element=ELEM_SAND):
+def _run(speed, spray, frames=40, size=6.0, element=ELEM_SAND, wind=0.0):
     """A box ploughs at ``speed`` m/s for half a second, then rests."""
     from groundfx.ops.op_add import create_domain
     from groundfx.ops.op_collider import ensure_collider_collection
@@ -55,6 +55,9 @@ def _run(speed, spray, frames=40, size=6.0, element=ELEM_SAND):
     scene = bpy.context.scene
     obj = create_domain(bpy.context, element, size=size)
     modifier_io.set_input(obj.modifiers["GroundFX"], "Spray", spray)
+    modifier_io.set_input(obj.modifiers["GroundFX"], "Wind Speed", abs(wind))
+    modifier_io.set_input(obj.modifiers["GroundFX"], "Wind Direction",
+                          np.copysign(np.pi / 2, wind))
     me = bpy.data.meshes.new("thrower")
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=0.3)
@@ -139,6 +142,13 @@ def test_spray_stage_follows_the_property():
                   abs(modifier_io.get_input(full.modifiers["GroundFX"],
                                             "Spray", 0.0)
                       - full.groundfx.spray) < 1e-6)
+    full.groundfx.wind_speed = 3.25
+    full.groundfx.wind_direction = 1.1
+    for name in ("GroundFX", SPRAY_MODIFIER_NAME):
+        md = full.modifiers[name]
+        harness.check(name + " receives wind speed and direction",
+                      abs(modifier_io.get_input(md, "Wind Speed") - 3.25) < 1e-5
+                      and abs(modifier_io.get_input(md, "Wind Direction") - 1.1) < 1e-5)
     full.groundfx.spray = 0.0
     harness.check("spray 0 removes the stage",
                   full.modifiers.get(SPRAY_MODIFIER_NAME) is None)
@@ -266,3 +276,23 @@ def test_mud_tears_into_strings_and_clots():
                   pts_on2 == 0 and mat_spray.drop_material().name in mats,
                   f"points {pts_on2}, materials {sorted(mats)}")
     _cleanup(box, obj)
+
+
+def test_wind_reverses_airborne_drift():
+    _reset()
+    from groundfx.core.constants import ATTR_E_VEL, ELEM_MUD, ELEM_SNOW
+    for element in (ELEM_SAND, ELEM_MUD, ELEM_SNOW):
+        means = []
+        for wind in (-5.0, 5.0):
+            obj, box, _ = _run(1.8, 0.85, frames=8, size=2.0, element=element, wind=wind)
+            try:
+                deps = bpy.context.evaluated_depsgraph_get()
+                gs = obj.evaluated_get(deps).evaluated_geometry()
+                pc = gs.pointcloud
+                vel = np.empty(3 * len(pc.points))
+                pc.attributes[ATTR_E_VEL].data.foreach_get("vector", vel)
+                means.append(float(vel[1::3].mean()))
+            finally:
+                _cleanup(box, obj)
+        harness.check(element + " crosswind changes lateral velocity",
+                      means[1] - means[0] > 0.05, str(means))

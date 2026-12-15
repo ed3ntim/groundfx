@@ -5,6 +5,26 @@ All notable changes to GroundFX. Versions follow
 `v<version>` and a ZIP on the
 [releases page](https://github.com/ed3ntim/groundfx/releases).
 
+## 0.12.0 - 2026-12-15
+
+### Wind
+
+- Wind speed and direction control the flight of thrown sand, snow and mud,
+  including suspended dust and powder. Speed defaults to zero.
+- Snow Cover has separate wind controls for static drifts behind obstacles.
+
+### Contact and surface detail
+
+- Mud deposits accumulate a wet contact band and a finer fringe of spray.
+  Larger splashes lengthen over time on steep faces. Pigment fades near
+  the edge of each mark.
+- Snow Cover checks the support around narrow ledges, rounds exposed
+  flanks and groups loose crystals in patches. New snow materials use
+  smaller, less frequent highlights.
+- Fade fine relief and overlap the terrain at the distant surround seam.
+- Refresh the geometry and start playback at frame one. Existing materials
+  are preserved. Create a fresh cover or mud domain for the new shaders.
+
 ## 0.11.0 - 2026-12-14
 
 ### Snow and mud in close-up

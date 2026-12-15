@@ -75,6 +75,9 @@ def test_round_silhouette():
         modifier_io.set_input(md, "Snow Depth", 0.02)
         me = cover.evaluated_get(ctx.evaluated_depsgraph_get()).data
         xyz = np.array([v.co[:] for v in me.vertices])
+        loose = np.array([a.value for a in me.attributes["gfx_dist"].data])
+        harness.check("snow clusters vary within the cover",
+                      loose.min() >= 0 and loose.max() <= 1 and np.std(loose) > 0.05)
         ring = xyz[xyz[:, 2] < 0.05]
         radii = np.linalg.norm(ring[:, :2], axis=1)
         harness.check("snow skirt intersects the support", len(ring) > 160)
@@ -84,5 +87,74 @@ def test_round_silhouette():
                       np.std(radii) < 0.25 * 0.9 / 95, str(np.std(radii)))
     finally:
         for obj in (cover, target):
+            bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.collections.remove(targets)
+
+
+def test_narrow_shelf():
+    """A small fastener below a rail must not pull down the skirt."""
+    _reset()
+    from groundfx.ops.op_snow_cover import create_cover
+    ctx = bpy.context
+    targets = bpy.data.collections.new("Rail")
+    ctx.scene.collection.children.link(targets)
+    bpy.ops.mesh.primitive_cube_add(size=0.16)
+    rail = ctx.object
+    targets.objects.link(rail)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.008, location=(0, -0.08, 0.04))
+    pin = ctx.object
+    targets.objects.link(pin)
+    cover = create_cover(ctx, targets)
+    try:
+        md = cover.modifiers[0]
+        modifier_io.set_input(md, "Resolution", 96)
+        modifier_io.set_input(md, "Snow Depth", 0.032)
+        mesh = cover.evaluated_get(ctx.evaluated_depsgraph_get()).data
+        harness.check("narrow fastener cannot pull down the rail cover",
+                      len(mesh.vertices) > 100 and min(v.co.z for v in mesh.vertices) > 0.07)
+    finally:
+        for obj in (cover, pin, rail):
+            bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.collections.remove(targets)
+
+
+def test_wind_moves_lee_drift():
+    import math
+    from groundfx.ops.op_snow_cover import create_cover
+    _reset()
+    ctx = bpy.context
+    targets = bpy.data.collections.new("Windbreak")
+    ctx.scene.collection.children.link(targets)
+    bpy.ops.mesh.primitive_plane_add(size=1)
+    plane = ctx.object
+    targets.objects.link(plane)
+    bpy.ops.mesh.primitive_cube_add(size=0.2, location=(0, 0, 0.1))
+    wall = ctx.object
+    targets.objects.link(wall)
+    cover = create_cover(ctx, targets)
+    md = cover.modifiers[0]
+    modifier_io.set_input(md, "Resolution", 96)
+    modifier_io.set_input(md, "Snow Depth", 0.04)
+
+    def difference(speed, angle):
+        modifier_io.set_input(md, "Wind Speed", speed)
+        modifier_io.set_input(md, "Wind Direction", angle)
+        mesh = cover.evaluated_get(ctx.evaluated_depsgraph_get()).data
+        heights = []
+        for sign in (-1, 1):
+            values = [v.co.z for v in mesh.vertices if 0.15 < v.co.x * sign < 0.21
+                      and abs(v.co.y) < 0.045]
+            heights.append(sum(values) / len(values))
+        return heights[1] - heights[0]
+
+    try:
+        calm = difference(0, 0)
+        harness.check("calm cover ignores direction",
+                      abs(calm - difference(0, math.pi)) < 1e-6)
+        harness.check("eastward wind deposits on east side", difference(8, 0) > calm + 0.01)
+        harness.check("westward wind deposits on west side",
+                      difference(8, math.pi) < calm - 0.01)
+    finally:
+        for obj in (cover, wall, plane):
             bpy.data.objects.remove(obj, do_unlink=True)
         bpy.data.collections.remove(targets)
